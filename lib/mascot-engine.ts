@@ -25,6 +25,7 @@ import {
     type LlmToolCall,
 } from "./llm-provider-adapter";
 import { sendLLMToolStreamRequest, type LLMToolRequestResult } from "./chat-engine";
+import { fetchLlmPayload } from "./llm-http";
 
 function requireMascotApiConfig() {
     const apiConfig = resolveAuxiliaryApiConfig("mascotApiConfigId");
@@ -419,12 +420,7 @@ async function streamMascotProviderRequest(
     let reasoning = "";
 
     try {
-        const response = await fetch(request.url, {
-            method: "POST",
-            headers: request.headers,
-            body: JSON.stringify(request.body),
-            signal: llmAbort.signal,
-        });
+        const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
         if (!response.ok) throw new Error(`API Stream ${response.status}: ${await response.text()}`);
         if (!response.body) throw new Error("流式响应没有 body。");
 
@@ -531,6 +527,7 @@ async function callMascotText(
         await loadMascotFeatureKnowledgePrompt(),
         `当前页面：${context.label}（${context.mode}）`,
         buildMascotToolsListPrompt(),
+        loadMascotFeatureKnowledgePrompt(),
     ].join("\n\n");
 
     // 仅在该 API 配置开启"图像识别"时才构造 multipart 图片消息；
@@ -567,12 +564,7 @@ async function callMascotText(
         await options?.callbacks?.onStreamFallback?.(formatErrorMessage(streamError));
 
         const request = buildProviderRequest(apiConfig, null, messages);
-        const response = await fetch(request.url, {
-            method: "POST",
-            headers: request.headers,
-            body: JSON.stringify(request.body),
-            signal: options?.signal,
-        });
+        const response = await fetchLlmPayload(request, { signal: options?.signal });
         if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`);
         const data = await response.json();
         const parsed = parseProviderResponse(request.providerKind, data);
@@ -607,6 +599,7 @@ async function callMascotNative(
         `当前页面：${context.label}（${context.mode}）`,
         "你有工具可调。每个套件需要先展开才能看到详细动作；导航工具直接可用。同时最多展开 2 个套件。",
         "重要：调用工具时，回复文本里**不要复述**工具参数的内容（比如不要把 persona 完整文本再写一遍）。回复文本只用一两句话简短说明你在做什么即可，详细内容通过工具参数传递。",
+        loadMascotFeatureKnowledgePrompt(),
     ].join("\n\n");
 
     const messages: LlmRequestMessage[] = [
